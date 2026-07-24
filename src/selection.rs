@@ -39,6 +39,16 @@ impl Held {
     pub fn any_arrow(&self) -> bool {
         self.left || self.right || self.up || self.down
     }
+
+    /// Drop in-flight motion while leaving the modifier tiers alone — those
+    /// track physically-held Shift/Ctrl/Alt and are only refreshed when the
+    /// platform reports a modifier change.
+    pub fn clear_arrows(&mut self) {
+        self.left = false;
+        self.right = false;
+        self.up = false;
+        self.down = false;
+    }
 }
 
 #[derive(Clone, Debug)]

@@ -12,23 +12,33 @@ use tiny_skia::Color;
 pub struct Theme {
     /// Dim applied outside the selection.
     pub overlay: Color,
-    /// Selection border + dimension label.
+    /// Selection border + corner brackets + crosshair.
     pub border: Color,
     /// Outline for targetable windows (and the hovered/picked window's
     /// border/label). Follows the ii wallpaper palette (`secondary`).
     pub window: Color,
+    /// Backdrop behind the readout chips, so the text stays legible over any
+    /// wallpaper instead of relying on the dim alone.
+    pub chip: Color,
+    /// Text drawn on top of `chip`.
+    pub chip_text: Color,
 }
 
 impl Default for Theme {
     fn default() -> Self {
         // Sensible dark-theme fallback if the palette can't be read.
         Self {
-            overlay: Color::from_rgba8(0, 0, 0, 153), // black @ 0.6
+            overlay: Color::from_rgba8(0, 0, 0, 115), // black @ 0.45
             border: Color::from_rgba8(0xec, 0xce, 0xca, 255),
             window: Color::from_rgba8(0xe7, 0xbd, 0xb8, 255), // secondary
+            chip: Color::from_rgba8(0x1c, 0x1b, 0x1e, CHIP_ALPHA),
+            chip_text: Color::from_rgba8(0xf1, 0xde, 0xdc, 255),
         }
     }
 }
+
+/// Chips sit just shy of opaque so they read as glass over the frozen frame.
+const CHIP_ALPHA: u8 = 214;
 
 impl Theme {
     pub fn load() -> Self {
@@ -55,12 +65,15 @@ impl Theme {
         // In dark mode brightText≈on_surface, brightSecondary≈secondary.
         let text = get("on_surface").unwrap_or((0xf1, 0xde, 0xdc));
         let secondary = get("secondary").unwrap_or((0xe7, 0xbd, 0xb8));
+        let surface = get("surface").unwrap_or((0x1c, 0x1b, 0x1e));
         let border = mix(text, secondary, 0.5);
 
         Some(Self {
-            overlay: Color::from_rgba8(0, 0, 0, 153),
+            overlay: Color::from_rgba8(0, 0, 0, 115),
             border: Color::from_rgba8(border.0, border.1, border.2, 255),
             window: Color::from_rgba8(secondary.0, secondary.1, secondary.2, 255),
+            chip: Color::from_rgba8(surface.0, surface.1, surface.2, CHIP_ALPHA),
+            chip_text: Color::from_rgba8(text.0, text.1, text.2, 255),
         })
     }
 }
