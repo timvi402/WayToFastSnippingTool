@@ -1,0 +1,100 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# A newer push makes an in-flight run for the same ref uninteresting.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  distro:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Ubuntu 24.04, image: "ubuntu:24.04" }
+          - { name: Debian 12, image: "debian:12" }
+          - { name: Fedora, image: "fedora:latest" }
+          - { name: Arch, image: "archlinux:latest" }
+          - { name: Alpine (musl), image: "alpine:3.23" }
+    steps:
+      - uses: actions/checkout@v5
+
+      # Deliberately `docker run` rather than a job-level `container:`. The
+      # runner executes JavaScript actions with its own glibc-linked node,
+      # which cannot run inside the musl Alpine image; driving the containers
+      # ourselves keeps every distro on one uniform path and makes the job
+      # reproducible locally with the exact same command.
+      - name: cargo test on ${{ matrix.image }}
+        run: |
+          docker run --rm \
+            -v "$PWD:/src:ro" \
+            -e CARGO_TERM_COLOR=always \
+            -w /src \
+            "${{ matrix.image }}" \
+            ./.github/scripts/ci-test.sh
+
+  lint:
+    name: Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Install libxkbcommon
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libxkbcommon-dev
+      - run: cargo clippy --all-targets --locked -- -D warnings
+
+  # Drive the X11 backend end to end against a real headless server. The unit
+  # tests can't reach capture / overlay / grab / MIT-SHM present, so this is the
+  # only place that path is exercised.
+  x11:
+    name: X11 backend (Xvfb)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install X test rig
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            libxkbcommon-dev xvfb x11-apps x11-xserver-utils xdotool \
+            imagemagick fonts-dejavu-core openbox
+      - run: cargo build --release --locked
+      - name: Selection, targeting and cancel under Xvfb
+        run: ./.github/scripts/x11-smoke.sh
+
+  # Build the release artifact on every push too, so a packaging break surfaces
+  # here instead of on release day.
+  release-dry-run:
+    name: Release build (dry run)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build static binary
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          docker run --rm \
+            -v "$PWD:/src:ro" \
+            -v "$RUNNER_TEMP/dist:/out" \
+            -e CARGO_TERM_COLOR=always \
+            -e VERSION="dev-${GITHUB_SHA::7}" \
+            -w /src \
+            alpine:3.23 ./.github/scripts/build-release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wtfsnip-dev
+          path: ${{ runner.temp }}/dist/*
+          retention-days: 7

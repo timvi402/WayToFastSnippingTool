@@ -1,0 +1,69 @@
+name: Release
+
+# `published` rather than `created`: it is the type that fires when a release
+# actually goes live, including one published from a draft. Drafts you are
+# still editing deliberately do not trigger a build.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to build and attach artifacts to
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  binary:
+    name: Static x86_64 binary
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve tag
+        id: v
+        run: |
+          tag="${{ github.event.release.tag_name || inputs.tag }}"
+          if [ -z "$tag" ]; then echo "no tag resolved" >&2; exit 1; fi
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.v.outputs.tag }}
+
+      - name: Check tag against Cargo.toml
+        run: |
+          crate=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [ "$crate" != "${{ steps.v.outputs.version }}" ]; then
+            echo "::warning::tag ${{ steps.v.outputs.tag }} does not match Cargo.toml version $crate"
+          fi
+
+      - name: Build static binary
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          docker run --rm \
+            -v "$PWD:/src:ro" \
+            -v "$RUNNER_TEMP/dist:/out" \
+            -e CARGO_TERM_COLOR=always \
+            -e VERSION="${{ steps.v.outputs.version }}" \
+            -w /src \
+            alpine:3.23 ./.github/scripts/build-release.sh
+
+      - name: Verify the artifact runs on a non-musl distro
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/dist:/d:ro" debian:12 \
+            sh -c 'env -u WAYLAND_DISPLAY -u DISPLAY /d/wtfsnip-x86_64-linux-musl 2>&1 \
+              | grep -q "no WAYLAND_DISPLAY or DISPLAY"'
+          echo "static binary starts cleanly on glibc"
+
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ steps.v.outputs.tag }}" \
+            "$RUNNER_TEMP"/dist/* --clobber
