@@ -66,7 +66,10 @@ Prebuilt binaries are built against glibc 2.35 for x86_64 and aarch64, and need
 `cargo install`.
 
 To uninstall: `rm ~/.local/bin/wtfsnip`, plus `rm ~/.config/hypr/wtfsnip.conf`
-and its `source =` line if you used `WTFSNIP_BIND=1`.
+and its `source =` line if you used `WTFSNIP_BIND=1`. If you used `WTFSNIP_BIND=1`,
+a backup of your original `hyprland.conf` is also left at
+`~/.config/hypr/hyprland.conf.wtfsnip.bak.<timestamp>` — safe to delete once you're
+happy with your config.
 
 ## Build from source
 
