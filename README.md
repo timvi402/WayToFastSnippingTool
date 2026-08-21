@@ -51,16 +51,49 @@ self-contained binary, fast cold start.
 
 ## Install
 
-Each GitHub release carries a fully static `x86_64` binary — no runtime
-dependencies at all, not even libxkbcommon — so it runs on any glibc or musl
-distro:
+```sh
+curl -fsSL https://raw.githubusercontent.com/timvi402/wtfsnip/main/install.sh | sh
+```
+
+Downloads the latest release binary, **verifies it against the published
+`SHA256SUMS`**, and installs it to `~/.local/bin`. No root, and it never edits
+your `PATH`.
+
+To also bind it to PrtSc (Hyprland only — writes `~/.config/hypr/wtfsnip.conf`
+and sources it from `hyprland.conf`, backing that file up first):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/timvi402/wtfsnip/main/install.sh | WTFSNIP_BIND=1 sh
+```
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `WTFSNIP_VERSION` | latest release | Install a specific tag, e.g. `v0.1.0`. |
+| `WTFSNIP_INSTALL_DIR` | `~/.local/bin` | Where the binary goes. |
+| `WTFSNIP_BIND` | unset | `1` binds PrtSc on Hyprland. |
+
+Each release carries a fully static `x86_64` binary — no runtime dependencies at
+all, not even libxkbcommon — so it runs on any glibc or musl distro. On any
+other architecture the script falls back to `cargo install`, which builds the
+latest `main` into `~/.cargo/bin` and ignores the variables above.
+
+To uninstall: `rm ~/.local/bin/wtfsnip`. If you used `WTFSNIP_BIND=1`, also
+remove `~/.config/hypr/wtfsnip.conf` and its `source =` line; the timestamped
+backup left at `~/.config/hypr/hyprland.conf.wtfsnip.bak.<timestamp>` is safe to
+delete once you are happy with your config.
+
+<details>
+<summary>Installing manually instead</summary>
 
 ```sh
 curl -fsSLO https://github.com/timvi402/wtfsnip/releases/latest/download/wtfsnip-x86_64-linux-musl
 install -Dm755 wtfsnip-x86_64-linux-musl ~/.local/bin/wtfsnip
 ```
 
-`SHA256SUMS` is published alongside it.
+`SHA256SUMS` is published alongside it — verify against it before running the
+binary.
+
+</details>
 
 ## Build
 
@@ -107,11 +140,15 @@ Optional, at `$XDG_CONFIG_HOME/wtfsnip/config.json` (i.e.
 
 ### Bind it
 
-Hyprland, to put it on PrtSc:
+Hyprland, to put it on PrtSc. The `unbind` matters if something already owns
+PRINT — omarchy binds it by default:
 
 ```
-bindd = , PRINT, Region screenshot, exec, wtfsnip
+unbind = , PRINT
+bindd = , PRINT, Screenshot region (wtfsnip), exec, wtfsnip
 ```
+
+This is exactly what `WTFSNIP_BIND=1` writes for you.
 
 ## Requirements
 
