@@ -125,6 +125,30 @@ if hypr_bind "$tmp/nohypr" 2>/dev/null; then
 else
   ok "fails when hyprland.conf is missing"
 fi
+
+hypr2="$tmp/hypr2"
+mkdir -p "$hypr2"
+printf 'source = ~/.config/hypr/bindings.conf\n' > "$hypr2/hyprland.conf"
+mkdir -p "$hypr2/wtfsnip.conf"   # pre-create as a directory so the snippet write fails
+if hypr_bind "$hypr2" 2>/dev/null; then
+  fail "fails when the snippet path cannot be written"
+else
+  ok "fails when the snippet path cannot be written"
+fi
+check "appends nothing to hyprland.conf when the snippet write fails" \
+  "$(grep -c 'wtfsnip\.conf' "$hypr2/hyprland.conf")" "0"
+
+hypr3="$tmp/hypr3"
+mkdir -p "$hypr3"
+printf '# I used to use wtfsnip.conf here\nsource = ~/.config/hypr/bindings.conf\n' > "$hypr3/hyprland.conf"
+if hypr_bind "$hypr3" && [ -f "$hypr3/wtfsnip.conf" ]; then
+  ok "still binds when hyprland.conf has an unrelated wtfsnip.conf mention"
+else
+  fail "still binds when hyprland.conf has an unrelated wtfsnip.conf mention"
+fi
+check "appends exactly one real source line despite the unrelated mention" \
+  "$(grep -cE '^[[:space:]]*source[[:space:]]*=[[:space:]]*~/\.config/hypr/wtfsnip\.conf[[:space:]]*$' "$hypr3/hyprland.conf")" "1"
+
 unset -f hyprctl
 
 echo

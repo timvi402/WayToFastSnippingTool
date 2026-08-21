@@ -102,14 +102,17 @@ hypr_bind() { # $1 = hypr config dir
   hb_snippet="$1/wtfsnip.conf"
   [ -f "$hb_conf" ] || return 1
 
-  cat > "$hb_snippet" <<'SNIPPET'
+  if ! cat > "$hb_snippet" <<'SNIPPET'
 # Managed by the wtfsnip installer.
 # To remove: delete this file and the matching `source =` line in hyprland.conf.
 unbind = , PRINT
 bindd = , PRINT, Screenshot region (wtfsnip), exec, wtfsnip
 SNIPPET
+  then
+    return 1
+  fi
 
-  if grep -q 'wtfsnip\.conf' "$hb_conf"; then
+  if grep -qE '^[[:space:]]*source[[:space:]]*=[[:space:]]*~/\.config/hypr/wtfsnip\.conf[[:space:]]*$' "$hb_conf"; then
     return 0
   fi
 
@@ -175,7 +178,7 @@ main() {
         if have hyprctl; then hyprctl reload >/dev/null 2>&1 || true; fi
       else
         # shellcheck disable=SC2088 # literal text in a message, not a path to expand
-        warn "~/.config/hypr/hyprland.conf not found — skipping the PrtSc binding."
+        warn "could not configure the PrtSc binding — ~/.config/hypr/hyprland.conf is missing or could not be updated."
       fi
     else
       warn "WTFSNIP_BIND=1 only works on Hyprland. Bind it manually in your compositor's config."
