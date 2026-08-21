@@ -35,7 +35,9 @@ struct RawConfig {
 impl Config {
     pub fn load() -> Self {
         let mut cfg = Self::default();
-        let Some(raw) = Self::read_raw() else { return cfg };
+        let Some(raw) = Self::read_raw() else {
+            return cfg;
+        };
         if let Some(save) = raw.save {
             cfg.save = save;
         }
@@ -66,7 +68,9 @@ impl Config {
 }
 
 fn default_save_dir() -> PathBuf {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
     home.join("Pictures/Screenshots")
 }
 

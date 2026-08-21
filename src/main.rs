@@ -27,7 +27,10 @@ use smithay_client_toolkit::{
         Capability, SeatHandler, SeatState,
     },
     shell::{
-        wlr_layer::{Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure},
+        wlr_layer::{
+            Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
+            LayerSurfaceConfigure,
+        },
         WaylandSurface,
     },
     shm::{slot::SlotPool, Shm, ShmHandler},
@@ -70,10 +73,8 @@ fn run() -> Result<(), String> {
         .bind(&qh, 1..=1, ())
         .map_err(|_| "wlr-screencopy missing".to_string())?;
 
-    let capture_pool =
-        SlotPool::new(1920 * 1080 * 4, &shm).map_err(|e| format!("pool: {e}"))?;
-    let render_pool =
-        SlotPool::new(1920 * 1080 * 4, &shm).map_err(|e| format!("pool: {e}"))?;
+    let capture_pool = SlotPool::new(1920 * 1080 * 4, &shm).map_err(|e| format!("pool: {e}"))?;
+    let render_pool = SlotPool::new(1920 * 1080 * 4, &shm).map_err(|e| format!("pool: {e}"))?;
 
     let mut app = App {
         registry_state: RegistryState::new(&globals),
@@ -281,7 +282,14 @@ impl App {
             let sy = lh as f32 / bright.height() as f32;
             let mut paint = PixmapPaint::default();
             paint.quality = tiny_skia::FilterQuality::Bilinear;
-            d.draw_pixmap(0, 0, bright.as_ref(), &paint, Transform::from_scale(sx, sy), None);
+            d.draw_pixmap(
+                0,
+                0,
+                bright.as_ref(),
+                &paint,
+                Transform::from_scale(sx, sy),
+                None,
+            );
             d
         };
         m.dim = Some(Renderer::make_dim(&display, overlay));
@@ -301,7 +309,12 @@ impl App {
 
         // Render the overlay into the scratch pixmap.
         {
-            let Self { monitors, renderer, theme, .. } = self;
+            let Self {
+                monitors,
+                renderer,
+                theme,
+                ..
+            } = self;
             let m = &mut monitors[i];
             let (Some(display), Some(dim), Some(scratch)) =
                 (m.display.as_ref(), m.dim.as_ref(), m.scratch.as_mut())
@@ -315,7 +328,8 @@ impl App {
             } else {
                 None
             };
-            let win_slice: &[windows::WinRegion] = if show_windows { &m.window_regions } else { &[] };
+            let win_slice: &[windows::WinRegion] =
+                if show_windows { &m.window_regions } else { &[] };
             renderer.render(
                 scratch,
                 display,
@@ -357,10 +371,18 @@ impl App {
     }
 
     fn build_bright(&mut self, i: usize) {
-        let Self { monitors, capture_pool, .. } = self;
+        let Self {
+            monitors,
+            capture_pool,
+            ..
+        } = self;
         let m = &mut monitors[i];
-        let Some(buffer) = m.capture_buffer.as_ref() else { return };
-        let Some(canvas) = buffer.canvas(capture_pool) else { return };
+        let Some(buffer) = m.capture_buffer.as_ref() else {
+            return;
+        };
+        let Some(canvas) = buffer.canvas(capture_pool) else {
+            return;
+        };
         let (w, h, stride) = (m.phys_w, m.phys_h, m.stride);
         let mut pix = Pixmap::new(w, h).unwrap();
         let dst = pix.data_mut();
@@ -400,7 +422,7 @@ impl App {
         }
         m.window_pick = true;
         m.selection.active = false; // reveal the window outlines
-        // Cancel any in-flight arrow motion so the hidden box doesn't drift.
+                                    // Cancel any in-flight arrow motion so the hidden box doesn't drift.
         m.selection.held.left = false;
         m.selection.held.right = false;
         m.selection.held.up = false;
@@ -440,13 +462,17 @@ impl App {
                 .and_then(|t| self.monitors[i].window_regions.get(t))
                 .map(|w| (w.x, w.y, w.w, w.h))
             {
-                self.monitors[i].selection.set_rect(rect.0, rect.1, rect.2, rect.3);
+                self.monitors[i]
+                    .selection
+                    .set_rect(rect.0, rect.1, rect.2, rect.3);
             }
         }
         let m = &self.monitors[i];
         let region = m.selection.region();
-        let (Some(bright), true) = (m.bright.as_ref(), m.selection.active && m.selection.has_area())
-        else {
+        let (Some(bright), true) = (
+            m.bright.as_ref(),
+            m.selection.active && m.selection.has_area(),
+        ) else {
             self.request_exit();
             return;
         };
@@ -546,7 +572,12 @@ impl Dispatch<ZwlrScreencopyFrameV1, usize> for App {
     ) {
         use zwlr_screencopy_frame_v1::Event;
         match event {
-            Event::Buffer { format, width, height, stride } => {
+            Event::Buffer {
+                format,
+                width,
+                height,
+                stride,
+            } => {
                 if app.monitors[idx].copied {
                     return;
                 }
@@ -597,12 +628,46 @@ impl Dispatch<ZwlrScreencopyFrameV1, usize> for App {
 // --- SCTK handlers -------------------------------------------------------
 
 impl CompositorHandler for App {
-    fn scale_factor_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: i32) {}
-    fn transform_changed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: wl_output::Transform) {}
-    fn surface_enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
-    fn surface_leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_surface::WlSurface, _: &wl_output::WlOutput) {}
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: i32,
+    ) {
+    }
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: wl_output::Transform,
+    ) {
+    }
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_surface::WlSurface,
+        _: &wl_output::WlOutput,
+    ) {
+    }
 
-    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, surface: &wl_surface::WlSurface, _: u32) {
+    fn frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        surface: &wl_surface::WlSurface,
+        _: u32,
+    ) {
         if let Some(i) = self.monitor_by_surface(surface) {
             // Animation tick for held-key motion.
             if self.monitors[i].selection.tick() {
@@ -635,7 +700,11 @@ impl LayerShellHandler for App {
         configure: LayerSurfaceConfigure,
         _: u32,
     ) {
-        if let Some(i) = self.monitors.iter().position(|m| m.layer.as_ref() == Some(layer)) {
+        if let Some(i) = self
+            .monitors
+            .iter()
+            .position(|m| m.layer.as_ref() == Some(layer))
+        {
             let (mut w, mut h) = configure.new_size;
             if w == 0 || h == 0 {
                 // Fall back to the physical capture size if the compositor left it to us.
@@ -657,7 +726,13 @@ impl SeatHandler for App {
         &mut self.seat_state
     }
     fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
-    fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, cap: Capability) {
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
+        cap: Capability,
+    ) {
         if cap == Capability::Keyboard && self.keyboard.is_none() {
             if let Ok(kb) = self.seat_state.get_keyboard(qh, &seat, None) {
                 self.keyboard = Some(kb);
@@ -669,7 +744,14 @@ impl SeatHandler for App {
             }
         }
     }
-    fn remove_capability(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat, _: Capability) {}
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: wl_seat::WlSeat,
+        _: Capability,
+    ) {
+    }
     fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
 }
 
@@ -688,7 +770,14 @@ impl KeyboardHandler for App {
             self.active = Some(i);
         }
     }
-    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, surface: &wl_surface::WlSurface, _: u32) {
+    fn leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        surface: &wl_surface::WlSurface,
+        _: u32,
+    ) {
         // Clear held arrows so motion doesn't get stuck if focus leaves mid-press.
         if let Some(i) = self.monitor_by_surface(surface) {
             self.monitors[i].selection.clear_held();
@@ -698,9 +787,24 @@ impl KeyboardHandler for App {
     }
 
     // Held-key state is tracked via press/release, so synthetic repeats are ignored.
-    fn repeat_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, _: KeyEvent) {}
+    fn repeat_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        _: KeyEvent,
+    ) {
+    }
 
-    fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, event: KeyEvent) {
+    fn press_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        event: KeyEvent,
+    ) {
         self.held_keys.insert(event.raw_code);
         if self.pending_exit {
             return; // already quitting; just track releases
@@ -731,7 +835,14 @@ impl KeyboardHandler for App {
         }
     }
 
-    fn release_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, event: KeyEvent) {
+    fn release_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_keyboard::WlKeyboard,
+        _: u32,
+        event: KeyEvent,
+    ) {
         self.held_keys.remove(&event.raw_code);
         if self.pending_exit {
             // Quit only once every physically-held key is up.
@@ -772,9 +883,17 @@ impl KeyboardHandler for App {
 }
 
 impl PointerHandler for App {
-    fn pointer_frame(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &wl_pointer::WlPointer,
+        events: &[PointerEvent],
+    ) {
         for event in events {
-            let Some(i) = self.monitor_by_surface(&event.surface) else { continue };
+            let Some(i) = self.monitor_by_surface(&event.surface) else {
+                continue;
+            };
             let (x, y) = (event.position.0 as f32, event.position.1 as f32);
             match event.kind {
                 PointerEventKind::Enter { .. } => {
@@ -815,13 +934,14 @@ impl PointerHandler for App {
                             self.confirm();
                         } else if let Some(t) = self.monitors[i].targeted {
                             // Click with no drag on a window -> grab that window.
-                            if let Some(rect) = self
-                                .monitors[i]
+                            if let Some(rect) = self.monitors[i]
                                 .window_regions
                                 .get(t)
                                 .map(|w| (w.x, w.y, w.w, w.h))
                             {
-                                self.monitors[i].selection.set_rect(rect.0, rect.1, rect.2, rect.3);
+                                self.monitors[i]
+                                    .selection
+                                    .set_rect(rect.0, rect.1, rect.2, rect.3);
                                 self.confirm();
                             }
                         }

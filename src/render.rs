@@ -79,10 +79,15 @@ impl Renderer {
             dimpaint.set_color(theme.overlay);
             dimpaint.anti_alias = false;
             let bands = [
-                (0.0, 0.0, w, region.y),                                     // top
-                (0.0, region.y + region.h, w, h - (region.y + region.h)),   // bottom
-                (0.0, region.y, region.x, region.h),                        // left
-                (region.x + region.w, region.y, w - (region.x + region.w), region.h), // right
+                (0.0, 0.0, w, region.y),                                  // top
+                (0.0, region.y + region.h, w, h - (region.y + region.h)), // bottom
+                (0.0, region.y, region.x, region.h),                      // left
+                (
+                    region.x + region.w,
+                    region.y,
+                    w - (region.x + region.w),
+                    region.h,
+                ), // right
             ];
             for (x, y, bw, bh) in bands {
                 if bw > 0.0 && bh > 0.0 {
@@ -172,7 +177,10 @@ impl Renderer {
         targeted: Option<usize>,
         theme: &Theme,
     ) {
-        let solid = Stroke { width: 1.0, ..Default::default() };
+        let solid = Stroke {
+            width: 1.0,
+            ..Default::default()
+        };
         // The picked window gets a bolder dashed border so it stands out.
         let dashed = Stroke {
             width: 1.5,
@@ -181,8 +189,12 @@ impl Renderer {
         };
         for (i, win) in windows.iter().enumerate() {
             let is_target = targeted == Some(i);
-            let Some(rect) = Rect::from_xywh(win.x + 0.5, win.y + 0.5, (win.w - 1.0).max(0.0), (win.h - 1.0).max(0.0))
-            else {
+            let Some(rect) = Rect::from_xywh(
+                win.x + 0.5,
+                win.y + 0.5,
+                (win.w - 1.0).max(0.0),
+                (win.h - 1.0).max(0.0),
+            ) else {
                 continue;
             };
 
@@ -254,7 +266,10 @@ impl Renderer {
         };
         let tw = target.width() as i32;
         let th = target.height() as i32;
-        let ascent = font.horizontal_line_metrics(px).map(|m| m.ascent).unwrap_or(px);
+        let ascent = font
+            .horizontal_line_metrics(px)
+            .map(|m| m.ascent)
+            .unwrap_or(px);
         let cr = (color.red() * 255.0) as u16;
         let cg = (color.green() * 255.0) as u16;
         let cb = (color.blue() * 255.0) as u16;
@@ -315,8 +330,22 @@ mod tests {
         let mut target = Pixmap::new(w, h).unwrap();
         let r = Renderer::new();
         let wins = vec![
-            WinRegion { x: 40.0, y: 60.0, w: 300.0, h: 360.0, floating: false, label: "kitty".into() },
-            WinRegion { x: 380.0, y: 120.0, w: 360.0, h: 300.0, floating: true, label: "org.gnome.Nautilus".into() },
+            WinRegion {
+                x: 40.0,
+                y: 60.0,
+                w: 300.0,
+                h: 360.0,
+                floating: false,
+                label: "kitty".into(),
+            },
+            WinRegion {
+                x: 380.0,
+                y: 120.0,
+                w: 360.0,
+                h: 300.0,
+                floating: true,
+                label: "org.gnome.Nautilus".into(),
+            },
         ];
         r.render(
             &mut target,
