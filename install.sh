@@ -92,6 +92,31 @@ check_runtime_deps() { # $1 = install dir
   [ -n "${WAYLAND_DISPLAY:-}" ] || warn "WAYLAND_DISPLAY is unset — wtfsnip needs a Wayland session to run."
 }
 
+# Writes a config file we fully own and sources it from the END of
+# hyprland.conf. Hyprland's last binding wins, so this overrides whatever
+# already owns PRINT (omarchy binds it to omarchy-capture-screenshot) without
+# parsing anyone else's bindings file — which matters because omarchy is
+# mid-migration from .conf to .lua and has no single stable target.
+hypr_bind() { # $1 = hypr config dir
+  hb_conf="$1/hyprland.conf"
+  hb_snippet="$1/wtfsnip.conf"
+  [ -f "$hb_conf" ] || return 1
+
+  cat > "$hb_snippet" <<'SNIPPET'
+# Managed by the wtfsnip installer.
+# To remove: delete this file and the matching `source =` line in hyprland.conf.
+unbind = , PRINT
+bindd = , PRINT, Screenshot region (wtfsnip), exec, wtfsnip
+SNIPPET
+
+  if grep -q 'wtfsnip\.conf' "$hb_conf"; then
+    return 0
+  fi
+
+  cp "$hb_conf" "$hb_conf.wtfsnip.bak.$(date +%s)" || return 1
+  printf '\n# Added by the wtfsnip installer\nsource = ~/.config/hypr/wtfsnip.conf\n' >> "$hb_conf"
+}
+
 source_fallback() {
   if have cargo; then
     info "No prebuilt binary for this architecture; building from source."
@@ -141,9 +166,26 @@ main() {
   info "Installed wtfsnip $version to $install_dir/wtfsnip"
   check_runtime_deps "$install_dir"
 
-  printf '\nBind it to PrtSc in Hyprland by adding this to ~/.config/hypr/hyprland.conf:\n\n'
-  printf '    unbind = , PRINT\n'
-  printf '    bindd = , PRINT, Screenshot region (wtfsnip), exec, wtfsnip\n\n'
+  if [ "${WTFSNIP_BIND:-0}" = "1" ]; then
+    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || [ -f "$HOME/.config/hypr/hyprland.conf" ]; then
+      if hypr_bind "$HOME/.config/hypr"; then
+        info "Bound PrtSc to wtfsnip via ~/.config/hypr/wtfsnip.conf"
+        # Not `have hyprctl && hyprctl reload` — under set -e a missing
+        # hyprctl would make this branch exit non-zero after a good install.
+        if have hyprctl; then hyprctl reload >/dev/null 2>&1 || true; fi
+      else
+        # shellcheck disable=SC2088 # literal text in a message, not a path to expand
+        warn "~/.config/hypr/hyprland.conf not found — skipping the PrtSc binding."
+      fi
+    else
+      warn "WTFSNIP_BIND=1 only works on Hyprland. Bind it manually in your compositor's config."
+    fi
+  else
+    printf '\nBind it to PrtSc in Hyprland by adding this to ~/.config/hypr/hyprland.conf:\n\n'
+    printf '    unbind = , PRINT\n'
+    printf '    bindd = , PRINT, Screenshot region (wtfsnip), exec, wtfsnip\n\n'
+    printf 'Or re-run with WTFSNIP_BIND=1 to have the installer do it.\n\n'
+  fi
 }
 
 [ "${WTFSNIP_LIB_ONLY:-0}" = "1" ] || main "$@"

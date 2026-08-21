@@ -87,6 +87,46 @@ else
 fi
 chmod 700 "$tmp/ro"
 
+echo "hypr_bind"
+hyprctl() { :; }   # stub: never reload a real compositor from tests
+hypr="$tmp/hypr"
+mkdir -p "$hypr"
+printf 'source = ~/.config/hypr/bindings.conf\n' > "$hypr/hyprland.conf"
+
+if hypr_bind "$hypr" && [ -f "$hypr/wtfsnip.conf" ]; then
+  ok "writes the snippet file"
+else
+  fail "writes the snippet file"
+fi
+
+if grep -q '^unbind = , PRINT$' "$hypr/wtfsnip.conf" &&
+   grep -q '^bindd = , PRINT, Screenshot region (wtfsnip), exec, wtfsnip$' "$hypr/wtfsnip.conf"; then
+  ok "snippet unbinds PRINT before binding it"
+else
+  fail "snippet unbinds PRINT before binding it"
+fi
+
+check "appends exactly one source line" \
+  "$(grep -c 'wtfsnip\.conf' "$hypr/hyprland.conf")" "1"
+
+if ls "$hypr"/hyprland.conf.wtfsnip.bak.* >/dev/null 2>&1; then
+  ok "backs up hyprland.conf"
+else
+  fail "backs up hyprland.conf"
+fi
+
+hypr_bind "$hypr"
+check "is idempotent on a second run" \
+  "$(grep -c 'wtfsnip\.conf' "$hypr/hyprland.conf")" "1"
+
+mkdir -p "$tmp/nohypr"
+if hypr_bind "$tmp/nohypr" 2>/dev/null; then
+  fail "fails when hyprland.conf is missing"
+else
+  ok "fails when hyprland.conf is missing"
+fi
+unset -f hyprctl
+
 echo
 if [ "$failures" -eq 0 ]; then
   echo "all tests passed"
