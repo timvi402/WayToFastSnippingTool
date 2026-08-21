@@ -49,6 +49,10 @@ impl Renderer {
     ///
     /// `display` is the bright frozen frame, `dim` its darkened version, both at
     /// the same logical size as `target`. `region` is in logical coordinates.
+    // Render takes the full frame state as flat arguments deliberately: it is
+    // called from exactly one place and a params struct would only move the
+    // argument list, not shorten it.
+    #[allow(clippy::too_many_arguments)]
     pub fn render(
         &self,
         target: &mut Pixmap,

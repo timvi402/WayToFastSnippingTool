@@ -280,8 +280,10 @@ impl App {
             let mut d = Pixmap::new(lw, lh).unwrap();
             let sx = lw as f32 / bright.width() as f32;
             let sy = lh as f32 / bright.height() as f32;
-            let mut paint = PixmapPaint::default();
-            paint.quality = tiny_skia::FilterQuality::Bilinear;
+            let paint = PixmapPaint {
+                quality: tiny_skia::FilterQuality::Bilinear,
+                ..Default::default()
+            };
             d.draw_pixmap(
                 0,
                 0,
