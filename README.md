@@ -39,7 +39,36 @@ for drawing — no GTK/Qt, single self-contained binary, fast cold start.
 - Multi-monitor: every output gets an overlay; the selection lives on the output
   you interact with.
 
-## Build
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/timvi402/wtfsnip/main/install.sh | sh
+```
+
+Downloads the release binary for your architecture, verifies its SHA-256, and
+installs it to `~/.local/bin`. No root, and it never edits your `PATH`.
+
+To also bind it to PrtSc (Hyprland only — writes `~/.config/hypr/wtfsnip.conf`
+and sources it from `hyprland.conf`, backing that file up first):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/timvi402/wtfsnip/main/install.sh | WTFSNIP_BIND=1 sh
+```
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `WTFSNIP_VERSION` | latest release | Install a specific tag, e.g. `v0.1.0`. |
+| `WTFSNIP_INSTALL_DIR` | `~/.local/bin` | Where the binary goes. |
+| `WTFSNIP_BIND` | unset | `1` binds PrtSc on Hyprland. |
+
+Prebuilt binaries are built against glibc 2.35 for x86_64 and aarch64, and need
+`libxkbcommon` at runtime. On any other architecture the script falls back to
+`cargo install`.
+
+To uninstall: `rm ~/.local/bin/wtfsnip`, plus `rm ~/.config/hypr/wtfsnip.conf`
+and its `source =` line if you used `WTFSNIP_BIND=1`.
+
+## Build from source
 
 ```sh
 cargo build --release
@@ -82,7 +111,8 @@ Optional, at `$XDG_CONFIG_HOME/wtfsnip/config.json` (i.e.
 Hyprland, to put it on PrtSc:
 
 ```
-bindd = , PRINT, Region screenshot, exec, wtfsnip
+unbind = , PRINT
+bindd = , PRINT, Screenshot region (wtfsnip), exec, wtfsnip
 ```
 
 ## Requirements
