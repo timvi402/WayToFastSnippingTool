@@ -21,9 +21,8 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
-      - name: Install shellcheck
-        run: sudo apt-get update && sudo apt-get install -y shellcheck
-      - run: shellcheck install.sh tests/install_test.sh
+      # Same pinned image as the local lint gate, so CI is never weaker.
+      - run: docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable install.sh tests/install_test.sh
 
   install-script:
     runs-on: ubuntu-22.04
