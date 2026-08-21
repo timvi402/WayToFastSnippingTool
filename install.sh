@@ -32,13 +32,15 @@ have() { command -v "$1" >/dev/null 2>&1; }
 detect_arch() {
   case "$(uname -m)" in
     x86_64 | amd64) echo "x86_64" ;;
-    aarch64 | arm64) echo "aarch64" ;;
     *) return 1 ;;
   esac
 }
 
-asset_name() { # $1 = version tag, $2 = arch
-  echo "wtfsnip-$1-$2-unknown-linux-gnu.tar.gz"
+# The release pipeline publishes a bare, fully static binary under a
+# version-independent name alongside the tarball. Installing that directly
+# means no extraction step and nothing to unpack in the wrong place.
+asset_name() {
+  echo "wtfsnip-x86_64-linux-musl"
 }
 
 fetch() { # $1 = url, $2 = destination
@@ -97,11 +99,13 @@ check_runtime_deps() { # $1 = install dir
     *) warn "$1 is not on your PATH. Add it with:
     echo 'export PATH=\"\$PATH:$1\"' >> ~/.profile" ;;
   esac
-  have wl-copy || warn "wl-copy not found — install wl-clipboard, or copying to the clipboard will fail."
-  if have ldconfig && ! ldconfig -p 2>/dev/null | grep -q 'libxkbcommon\.so\.0'; then
-    warn "libxkbcommon.so.0 not found — install libxkbcommon (Debian/Ubuntu: libxkbcommon0, Arch: libxkbcommon)."
+  # The binary is statically linked, so there is no shared-library check to do.
+  if ! have wl-copy && ! have xclip && ! have xsel; then
+    warn "no clipboard helper found — install wl-clipboard (Wayland) or xclip/xsel (X11). Screenshots will still be saved to disk."
   fi
-  [ -n "${WAYLAND_DISPLAY:-}" ] || warn "WAYLAND_DISPLAY is unset — wtfsnip needs a Wayland session to run."
+  if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
+    warn "neither WAYLAND_DISPLAY nor DISPLAY is set — wtfsnip needs a graphical session to run."
+  fi
 }
 
 # Writes a config file we fully own and sources it from the END of
@@ -153,7 +157,7 @@ main() {
   trap 'rm -rf "$tmp"' EXIT
   trap 'rm -rf "$tmp"; exit 130' INT TERM
 
-  arch=$(detect_arch) || { source_fallback; return; }
+  detect_arch >/dev/null || { source_fallback; return; }
 
   version="${WTFSNIP_VERSION:-}"
   if [ -z "$version" ]; then
@@ -162,8 +166,8 @@ main() {
     [ -n "$version" ] || die "could not determine the latest version. Set WTFSNIP_VERSION=vX.Y.Z."
   fi
 
-  asset=$(asset_name "$version" "$arch")
-  info "Downloading wtfsnip $version ($arch)..."
+  asset=$(asset_name)
+  info "Downloading wtfsnip $version (x86_64, static)..."
   fetch "$DL_URL/$version/$asset" "$tmp/$asset" ||
     die "could not download $asset. Check that $version exists at https://github.com/$REPO/releases"
   fetch "$DL_URL/$version/SHA256SUMS" "$tmp/SHA256SUMS" ||
@@ -179,11 +183,7 @@ main() {
     die "CHECKSUM MISMATCH for $asset — refusing to install. Nothing was written."
   fi
 
-  tar -xzf "$tmp/$asset" -C "$tmp" || die "could not extract $asset"
-  pkg_dir="$tmp/$(basename "$asset" .tar.gz)"
-  [ -f "$pkg_dir/wtfsnip" ] || die "archive did not contain the expected wtfsnip binary"
-
-  install_binary "$pkg_dir/wtfsnip" "$install_dir" ||
+  install_binary "$tmp/$asset" "$install_dir" ||
     die "cannot write to $install_dir. Pick another with:
     curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | WTFSNIP_INSTALL_DIR=\$HOME/bin sh"
 

@@ -30,11 +30,17 @@ echo "detect_arch"
 uname() { echo "x86_64"; }
 check "x86_64 maps to x86_64" "$(detect_arch)" "x86_64"
 # shellcheck disable=SC2317,SC2329  # invoked indirectly, via detect_arch
-uname() { echo "aarch64"; }
-check "aarch64 maps to aarch64" "$(detect_arch)" "aarch64"
+uname() { echo "amd64"; }
+check "amd64 maps to x86_64" "$(detect_arch)" "x86_64"
+# Only x86_64 has a prebuilt musl artifact upstream; everything else must fall
+# through to the source path rather than fetching an asset that does not exist.
 # shellcheck disable=SC2317,SC2329  # invoked indirectly, via detect_arch
-uname() { echo "arm64"; }
-check "arm64 maps to aarch64" "$(detect_arch)" "aarch64"
+uname() { echo "aarch64"; }
+if detect_arch >/dev/null 2>&1; then
+  fail "aarch64 has no prebuilt asset and should return non-zero"
+else
+  ok "aarch64 returns non-zero (no prebuilt asset)"
+fi
 # shellcheck disable=SC2317,SC2329  # invoked indirectly, via detect_arch
 uname() { echo "riscv64"; }
 if detect_arch >/dev/null 2>&1; then
@@ -45,9 +51,9 @@ fi
 unset -f uname
 
 echo "asset_name"
-check "builds the release asset name" \
-  "$(asset_name v0.1.0 x86_64)" \
-  "wtfsnip-v0.1.0-x86_64-unknown-linux-gnu.tar.gz"
+check "names the bare static release binary" \
+  "$(asset_name)" \
+  "wtfsnip-x86_64-linux-musl"
 
 echo "verify_checksum"
 tmp=$(mktemp -d)
