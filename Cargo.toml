@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2021"
 description = "Snappy Wayland region screenshot tool (rectangle selection), styled after the illogical-impulse region selector"
 license = "MIT"
+repository = "https://github.com/timvi402/wtfsnip"
+homepage = "https://github.com/timvi402/wtfsnip"
+readme = "README.md"
+keywords = ["wayland", "screenshot", "hyprland", "wlroots"]
+categories = ["command-line-utilities"]
 
 [dependencies]
 smithay-client-toolkit = "0.20"
