@@ -1,16 +1,12 @@
 #!/bin/sh
 # Unit tests for install.sh. Sources the script as a library and exercises
 # every function that does not require network access.
-#
-# shellcheck disable=SC1007,SC1091,SC2329
-# SC1007: `CDPATH=` intentionally scopes the cd call, not a mistaken assignment.
-# SC1091: install.sh's path is resolved at runtime; shellcheck can't statically
-#         follow it without -x, and CI does not pass -x.
-# SC2329: the uname() overrides below are invoked indirectly, through
-#         detect_arch() in the sourced install.sh.
 set -u
 
-script_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+# `unset CDPATH` on its own line rather than a `CDPATH= cd` prefix, so the cd
+# below stays a plain command shellcheck can read.
+unset CDPATH
+script_dir=$(cd -- "$(dirname -- "$0")/.." && pwd)
 failures=0
 
 ok()   { printf '  ok   %s\n' "$1"; }
@@ -22,17 +18,24 @@ check() { # $1 = description, $2 = actual, $3 = expected
   fi
 }
 
+# install.sh's path is resolved at runtime; shellcheck can't statically follow
+# it without -x, and the lint gate does not pass -x.
 # shellcheck source=../install.sh
+# shellcheck disable=SC1091
 WTFSNIP_LIB_ONLY=1 . "$script_dir/install.sh"
 set +e   # install.sh sets -e; the suite must survive a failed assertion
 
 echo "detect_arch"
+# shellcheck disable=SC2317,SC2329  # invoked indirectly, via detect_arch
 uname() { echo "x86_64"; }
 check "x86_64 maps to x86_64" "$(detect_arch)" "x86_64"
+# shellcheck disable=SC2317,SC2329  # invoked indirectly, via detect_arch
 uname() { echo "aarch64"; }
 check "aarch64 maps to aarch64" "$(detect_arch)" "aarch64"
+# shellcheck disable=SC2317,SC2329  # invoked indirectly, via detect_arch
 uname() { echo "arm64"; }
 check "arm64 maps to aarch64" "$(detect_arch)" "aarch64"
+# shellcheck disable=SC2317,SC2329  # invoked indirectly, via detect_arch
 uname() { echo "riscv64"; }
 if detect_arch >/dev/null 2>&1; then
   fail "unsupported arch should return non-zero"
@@ -62,11 +65,26 @@ if verify_checksum "$tmp/pkg.tar.gz" "$tmp/SHA256SUMS"; then
 else
   ok "rejects a tampered file"
 fi
+verify_checksum "$tmp/pkg.tar.gz" "$tmp/SHA256SUMS"
+check "reports a real mismatch as status 1" "$?" "1"
 echo "abc123  other-file.tar.gz" > "$tmp/SHA256SUMS"
 if verify_checksum "$tmp/pkg.tar.gz" "$tmp/SHA256SUMS"; then
   fail "rejects a file absent from SHA256SUMS"
 else
   ok "rejects a file absent from SHA256SUMS"
+fi
+
+# A missing hash tool must be distinguishable from tampering, so the installer
+# can say "install coreutils" instead of "CHECKSUM MISMATCH". The `have`
+# override lives in a subshell so the real one survives.
+(cd "$tmp" && sha256sum pkg.tar.gz > SHA256SUMS)
+# shellcheck disable=SC2317,SC2329  # invoked indirectly, via verify_checksum
+( have() { return 1; }; verify_checksum "$tmp/pkg.tar.gz" "$tmp/SHA256SUMS" )
+check "reports a missing hash tool as status 2" "$?" "2"
+if verify_checksum "$tmp/pkg.tar.gz" "$tmp/SHA256SUMS"; then
+  ok "the have override did not leak out of the subshell"
+else
+  fail "the have override did not leak out of the subshell"
 fi
 
 echo "install_binary"
@@ -77,6 +95,8 @@ if install_binary "$tmp/wtfsnip" "$tmp/bin" && [ -x "$tmp/bin/wtfsnip" ]; then
 else
   fail "installs an executable into the target dir"
 fi
+check "leaves no temp file behind after a successful install" \
+  "$(find "$tmp/bin" -maxdepth 1 -name '.wtfsnip.*' | wc -l | tr -d ' ')" "0"
 echo "#!/bin/sh" > "$tmp/wtfsnip"
 mkdir -p "$tmp/ro"
 chmod 500 "$tmp/ro"
@@ -87,8 +107,42 @@ else
 fi
 chmod 700 "$tmp/ro"
 
+# The copy lands in the target dir first, so a failed rename (full disk) must
+# still clean up after itself and write nothing to the destination name. The
+# mv override lives in a subshell so the real one survives.
+mkdir -p "$tmp/mvfail"
+# shellcheck disable=SC2317,SC2329  # invoked indirectly, via install_binary
+( mv() { return 1; }; install_binary "$tmp/wtfsnip" "$tmp/mvfail" 2>/dev/null )
+check "reports failure when the rename fails" "$?" "1"
+check "leaves no temp file behind when the rename fails" \
+  "$(find "$tmp/mvfail" -maxdepth 1 -name '.wtfsnip.*' | wc -l | tr -d ' ')" "0"
+if [ -e "$tmp/mvfail/wtfsnip" ]; then
+  fail "writes nothing to the destination when the rename fails"
+else
+  ok "writes nothing to the destination when the rename fails"
+fi
+
+echo "is_hyprland"
+mkdir -p "$tmp/home"
+if ( export HYPRLAND_INSTANCE_SIGNATURE=abc123_0; is_hyprland ); then
+  ok "detects Hyprland from HYPRLAND_INSTANCE_SIGNATURE"
+else
+  fail "detects Hyprland from HYPRLAND_INSTANCE_SIGNATURE"
+fi
+if ( HOME="$tmp/home"; unset HYPRLAND_INSTANCE_SIGNATURE; is_hyprland ); then
+  fail "reports no Hyprland when neither signal is present"
+else
+  ok "reports no Hyprland when neither signal is present"
+fi
+mkdir -p "$tmp/home/.config/hypr"
+: > "$tmp/home/.config/hypr/hyprland.conf"
+if ( HOME="$tmp/home"; unset HYPRLAND_INSTANCE_SIGNATURE; is_hyprland ); then
+  ok "detects Hyprland from a hyprland.conf under HOME"
+else
+  fail "detects Hyprland from a hyprland.conf under HOME"
+fi
+
 echo "hypr_bind"
-hyprctl() { :; }   # stub: never reload a real compositor from tests
 hypr="$tmp/hypr"
 mkdir -p "$hypr"
 printf 'source = ~/.config/hypr/bindings.conf\n' > "$hypr/hyprland.conf"
@@ -148,8 +202,6 @@ else
 fi
 check "appends exactly one real source line despite the unrelated mention" \
   "$(grep -cE '^[[:space:]]*source[[:space:]]*=[[:space:]]*~/\.config/hypr/wtfsnip\.conf[[:space:]]*$' "$hypr3/hyprland.conf")" "1"
-
-unset -f hyprctl
 
 echo
 if [ "$failures" -eq 0 ]; then

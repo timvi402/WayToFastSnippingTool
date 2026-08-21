@@ -58,25 +58,37 @@ latest_version() { # $1 = scratch dir
     head -n 1
 }
 
+# Exit status: 0 = verified, 1 = mismatch or not listed in SHA256SUMS,
+# 2 = cannot verify because no hash tool is installed. The caller must keep
+# those apart: 2 is a missing dependency, not evidence of tampering.
 verify_checksum() { # $1 = file, $2 = SHA256SUMS
-  vc_base=$(basename "$1")
-  vc_want=$(awk -v f="$vc_base" '$2 == f || $2 == "*" f { print $1 }' "$2" | head -n 1)
-  [ -n "$vc_want" ] || return 1
   if have sha256sum; then
     vc_got=$(sha256sum "$1" | awk '{ print $1 }')
   elif have shasum; then
     vc_got=$(shasum -a 256 "$1" | awk '{ print $1 }')
   else
-    return 1
+    return 2
   fi
+  vc_base=$(basename "$1")
+  vc_want=$(awk -v f="$vc_base" '$2 == f || $2 == "*" f { print $1 }' "$2" | head -n 1)
+  [ -n "$vc_want" ] || return 1
   [ "$vc_want" = "$vc_got" ]
 }
 
+# Copies into the destination directory first, so the final mv is a rename
+# within one filesystem and cannot leave a half-written binary behind. The
+# scratch dir is usually tmpfs, so moving straight from it would be a
+# copy-then-unlink, not a rename.
 install_binary() { # $1 = source binary, $2 = destination dir
   mkdir -p "$2" 2>/dev/null || return 1
   [ -w "$2" ] || return 1
-  chmod 755 "$1" || return 1
-  mv -f "$1" "$2/wtfsnip" || return 1
+  cp "$1" "$2/.wtfsnip.$$" || { rm -f "$2/.wtfsnip.$$"; return 1; }
+  chmod 755 "$2/.wtfsnip.$$" || { rm -f "$2/.wtfsnip.$$"; return 1; }
+  mv -f "$2/.wtfsnip.$$" "$2/wtfsnip" || { rm -f "$2/.wtfsnip.$$"; return 1; }
+}
+
+is_hyprland() {
+  [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || [ -f "${HOME:-}/.config/hypr/hyprland.conf" ]
 }
 
 check_runtime_deps() { # $1 = install dir
@@ -117,7 +129,9 @@ SNIPPET
   fi
 
   cp "$hb_conf" "$hb_conf.wtfsnip.bak.$(date +%s)" || return 1
-  printf '\n# Added by the wtfsnip installer\nsource = ~/.config/hypr/wtfsnip.conf\n' >> "$hb_conf"
+  # Guarded: a short write (full disk) would leave a truncated `source =` line
+  # that breaks Hyprland's config parse, and must not be reported as success.
+  printf '\n# Added by the wtfsnip installer\nsource = ~/.config/hypr/wtfsnip.conf\n' >> "$hb_conf" || return 1
 }
 
 source_fallback() {
@@ -136,7 +150,8 @@ main() {
 
   install_dir="${WTFSNIP_INSTALL_DIR:-$HOME/.local/bin}"
   tmp=$(mktemp -d)
-  trap 'rm -rf "$tmp"' EXIT INT TERM
+  trap 'rm -rf "$tmp"' EXIT
+  trap 'rm -rf "$tmp"; exit 130' INT TERM
 
   arch=$(detect_arch) || { source_fallback; return; }
 
@@ -155,8 +170,14 @@ main() {
     die "could not download SHA256SUMS for $version"
 
   info "Verifying checksum..."
-  verify_checksum "$tmp/$asset" "$tmp/SHA256SUMS" ||
+  # `|| vc_rc=$?` keeps set -e from aborting before we can read the status.
+  vc_rc=0
+  verify_checksum "$tmp/$asset" "$tmp/SHA256SUMS" || vc_rc=$?
+  if [ "$vc_rc" -eq 2 ]; then
+    die "cannot verify the download: neither sha256sum nor shasum is installed. Install coreutils and re-run."
+  elif [ "$vc_rc" -ne 0 ]; then
     die "CHECKSUM MISMATCH for $asset — refusing to install. Nothing was written."
+  fi
 
   tar -xzf "$tmp/$asset" -C "$tmp" || die "could not extract $asset"
   pkg_dir="$tmp/$(basename "$asset" .tar.gz)"
@@ -170,7 +191,7 @@ main() {
   check_runtime_deps "$install_dir"
 
   if [ "${WTFSNIP_BIND:-0}" = "1" ]; then
-    if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || [ -f "$HOME/.config/hypr/hyprland.conf" ]; then
+    if is_hyprland; then
       if hypr_bind "$HOME/.config/hypr"; then
         info "Bound PrtSc to wtfsnip via ~/.config/hypr/wtfsnip.conf"
         # Not `have hyprctl && hyprctl reload` — under set -e a missing
@@ -183,11 +204,13 @@ main() {
     else
       warn "WTFSNIP_BIND=1 only works on Hyprland. Bind it manually in your compositor's config."
     fi
-  else
+  elif is_hyprland; then
     printf '\nBind it to PrtSc in Hyprland by adding this to ~/.config/hypr/hyprland.conf:\n\n'
     printf '    unbind = , PRINT\n'
     printf '    bindd = , PRINT, Screenshot region (wtfsnip), exec, wtfsnip\n\n'
     printf 'Or re-run with WTFSNIP_BIND=1 to have the installer do it.\n\n'
+  else
+    printf '\nBind wtfsnip to PrtSc in your compositor config to use it as your screenshot key.\n\n'
   fi
 }
 
