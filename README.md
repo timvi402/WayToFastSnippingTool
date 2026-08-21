@@ -63,12 +63,13 @@ curl -fsSL https://raw.githubusercontent.com/timvi402/wtfsnip/main/install.sh | 
 
 Prebuilt binaries are built against glibc 2.35 for x86_64 and aarch64, and need
 `libxkbcommon` at runtime. On any other architecture the script falls back to
-`cargo install`.
+`cargo install`, which builds the latest `main` into `~/.cargo/bin` and ignores
+the variables above.
 
-To uninstall: `rm ~/.local/bin/wtfsnip`, plus `rm ~/.config/hypr/wtfsnip.conf`
-and its `source =` line if you used `WTFSNIP_BIND=1`. If you used `WTFSNIP_BIND=1`,
-a backup of your original `hyprland.conf` is also left at
-`~/.config/hypr/hyprland.conf.wtfsnip.bak.<timestamp>` — safe to delete once you're
+To uninstall: `rm ~/.local/bin/wtfsnip`. If you used `WTFSNIP_BIND=1`, also
+`rm ~/.config/hypr/wtfsnip.conf` and delete its `source =` line from
+`hyprland.conf` — a backup of the original is left at
+`~/.config/hypr/hyprland.conf.wtfsnip.bak.<timestamp>`, safe to delete once you're
 happy with your config.
 
 ## Build from source
@@ -131,5 +132,5 @@ bindd = , PRINT, Screenshot region (wtfsnip), exec, wtfsnip
 
 ## Not (yet) implemented
 
-- Save-to-file / annotate / OCR hand-off (clipboard only for now).
+- Annotation and OCR hand-off.
 - Cross-monitor drag (each selection is confined to one output).
