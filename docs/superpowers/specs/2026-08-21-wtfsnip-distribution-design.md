@@ -65,7 +65,12 @@ Three properties of the binary drive the design:
 | `LICENSE` | new | MIT — `Cargo.toml` claims MIT but no file exists, and GitHub reports the repo as unlicensed |
 | `README.md` | edit | install one-liner replaces the "Build" section |
 
-No changes to `src/`.
+No *functional* changes to `src/`. Enforcing the lint gates does require
+mechanical ones: `cargo fmt` currently reports 27 diffs, and clippy reports
+two warnings (`too_many_arguments` at `src/render.rs:52`,
+`field_reassign_with_default` at `src/main.rs:282`). These are landed as their
+own commits, separate from the pipeline work, so the reformat is easy to revert
+or drop independently.
 
 ## 1. CI workflow
 
